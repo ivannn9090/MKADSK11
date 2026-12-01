@@ -212,8 +212,14 @@ async function slSubmitForm(e) {
     if (slug)  body.slug  = slug
     if (title) body.title = title
 
-    const res    = await apiPost('short-links', body)
-    const record = res.data
+    const res = await apiPost('short-links', body)
+
+    if (!res || !res.status) {
+      showToast(res?.message || 'Gagal membuat short link.', 'error')
+      return
+    }
+
+    const record = res.data || {}
 
     // Tampilkan preview QR
     if (record.qr_url) {

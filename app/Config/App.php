@@ -198,5 +198,8 @@ class App extends BaseConfig
      * @see http://www.html5rocks.com/en/tutorials/security/content-security-policy/
      * @see http://www.w3.org/TR/CSP/
      */
+    // CSP header is sent manually via App\Filters\SecurityHeadersFilter
+    // to avoid CI4's internal style nonce injection (via Kint debug renderer)
+    // which breaks 'unsafe-inline' per the CSP spec.
     public bool $CSPEnabled = false;
 }

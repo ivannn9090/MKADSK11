@@ -1,0 +1,40 @@
+# Block directory listing
+
+Options -Indexes
+
+# Prevent MIME-type sniffing on all static assets
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+
+    # Block direct browser navigation to JS/CSS files (allow only as sub-resources)
+    # Scanners like katana that fetch JS directly get denied
+    <FilesMatch "\.(js|css)$">
+        Header always set X-Robots-Tag "noindex, nofollow"
+    </FilesMatch>
+
+</IfModule>
+
+# Only allow JS and CSS to be served as sub-resources, not navigated to directly.
+
+# This blocks tools like katana/dirb from fetching JS files as top-level requests
+
+# while still allowing browsers to load them normally via <script> and <link> tags.
+
+<FilesMatch "\.(js|css|map)$">
+    <IfModule mod_rewrite.c>
+        RewriteEngine On
+        # Block requests where Sec-Fetch-Dest is "document" (direct navigation)
+        # Allow empty Sec-Fetch-Dest (older browsers / sub-resources)
+        RewriteCond %{HTTP:Sec-Fetch-Dest} ^document$ [NC]
+RewriteRule ^ - [F,L]
+</IfModule>
+</FilesMatch>
+
+# Deny access to source map files in production
+
+# Source maps expose original source code — only enable locally
+
+<FilesMatch "\.map$">
+Require all denied
+</FilesMatch>
