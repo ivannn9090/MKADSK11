@@ -115,8 +115,9 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->put('notifikasi/(:num)/read', 'NotifikasiController::markRead/$1');
 
         // Laporan
-        $routes->get('laporan/progress', 'LaporanController::progress');
-        $routes->get('laporan/anggaran', 'LaporanController::anggaran');
+        $routes->get('laporan/progress',                    'LaporanController::progress');
+        $routes->get('laporan/anggaran',                    'LaporanController::anggaran');
+        $routes->get('laporan/anggaran/(:num)/rincian',     'LaporanController::anggaranRincian/$1');
 
         // Audit Log
         $routes->get('audit-log', 'AuditLogController::index');
@@ -328,5 +329,6 @@ $routes->get('s/(:any)', 'RedirectController::redirect/$1');
 // ── Biolink halaman publik (tanpa JWT) ─────────────────────
 $routes->get('biolink-foto/(:any)', 'BiolinkPublicController::foto/$1');
 $routes->get('biolink/(:any)',      'BiolinkPublicController::show/$1');
+
 // Catch-all hanya untuk path yang BUKAN aset statis dan bukan api
 $routes->get('app/(:any)', 'WebController::index');
