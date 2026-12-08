@@ -82,6 +82,37 @@ class BiolinkProfileModel extends Model
     }
 
     /**
+     * Semua card dari seluruh user beserta jumlah item dan info pembuat.
+     * Digunakan agar card yang dibuat user lain juga muncul di listing
+     * dengan keterangan "dibuat oleh".
+     */
+    public function getAllWithOwner(): array
+    {
+        $db   = \Config\Database::connect();
+        $rows = $db->table('biolink_profiles bp')
+                   ->select('bp.*, COUNT(bi.id) AS total_item, u.nama AS creator_nama, u.jabatan AS creator_jabatan')
+                   ->join('biolink_items bi', 'bi.profile_id = bp.id', 'left')
+                   ->join('users u', 'u.id = bp.user_id', 'left')
+                   ->groupBy('bp.id')
+                   ->orderBy('bp.created_at', 'DESC')
+                   ->get()->getResultArray();
+
+        foreach ($rows as &$r) {
+            $r['sosmed_json'] = $r['sosmed_json']
+                ? json_decode($r['sosmed_json'], true) : [];
+            $r['foto_url']  = !empty($r['foto_path'])
+                ? base_url('biolink-foto/' . $r['foto_path']) : null;
+            $r['cover_url'] = !empty($r['cover_path'])
+                ? base_url('biolink-foto/' . $r['cover_path']) : null;
+            $r['bg_url']    = !empty($r['bg_path'])
+                ? base_url('biolink-foto/' . $r['bg_path']) : null;
+            $r['publik_url']  = base_url('biolink/' . $r['slug']);
+            $r['is_mine']     = false; // akan diisi di controller
+        }
+        return $rows;
+    }
+
+    /**
      * Ambil satu card milik user — verifikasi kepemilikan.
      */
     public function getOwnedById(int $cardId, int $userId, string $role = ''): ?array
