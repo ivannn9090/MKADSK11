@@ -46,6 +46,20 @@ class ShortLinkModel extends Model
     }
 
     /**
+     * Ambil SEMUA link (seluruh user) beserta info pembuat (nama, jabatan).
+     * Dipakai di listing agar link dari user lain juga tampil dengan keterangan "dibuat oleh".
+     */
+    public function getAll(): array
+    {
+        $db = \Config\Database::connect();
+        return $db->table('short_links sl')
+                  ->select('sl.*, u.nama AS creator_nama, u.jabatan AS creator_jabatan')
+                  ->join('users u', 'u.id = sl.user_id', 'left')
+                  ->orderBy('sl.created_at', 'DESC')
+                  ->get()->getResultArray();
+    }
+
+    /**
      * Ambil link berdasarkan slug (untuk redirect).
      */
     public function findBySlug(string $slug): ?array
