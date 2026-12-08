@@ -15,3 +15,5 @@
 <script src="<?= base_url('assets/js/modules/profile.js') ?>"></script>
 <script src="<?= base_url('assets/js/modules/schedule.js') ?>"></script>
 <script src="<?= base_url('assets/js/modules/ltk.js') ?>"></script>
+script src="<?= base_url('assets/js/modules/short-links.js') ?>"></script>
+<script src="<?= base_url('assets/js/modules/biolink.js') ?>"></script>
