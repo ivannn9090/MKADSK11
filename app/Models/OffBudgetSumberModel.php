@@ -134,6 +134,29 @@ class OffBudgetSumberModel extends Model
     }
 
     // ---------------------------------------------------------------
+    // Alokasi yang bersumber dari satu kegiatan (sumber_id = on-budget)
+    // Dipakai di tab Rincian on-budget untuk menampilkan "dialihkan ke"
+    // ---------------------------------------------------------------
+    public function getAlokasiDariSumber(int $sumberId): array
+    {
+        return $this->db->query("
+            SELECT
+                obs.id,
+                obs.off_budget_id,
+                obs.rincian_anggaran_id,
+                obs.alokasi,
+                obs.keterangan,
+                k.nama_kegiatan     AS penerima_nama,
+                ra.komponen         AS komponen_sumber
+            FROM off_budget_sumber obs
+            INNER JOIN kegiatan k        ON k.id  = obs.off_budget_id
+            LEFT  JOIN rincian_anggaran ra ON ra.id = obs.rincian_anggaran_id
+            WHERE obs.sumber_id = {$sumberId}
+            ORDER BY k.nama_kegiatan ASC, ra.urutan ASC
+        ")->getResultArray();
+    }
+
+    // ---------------------------------------------------------------
     // Cek apakah (off_budget_id, sumber_id) sudah ada
     // ---------------------------------------------------------------
     /**
