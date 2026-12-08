@@ -704,9 +704,24 @@ async function roleSavePermissions(slug, id) {
   if (res?.status) {
     showToast('Permission berhasil disimpan.', 'success');
     await _loadRolesCache();
+    // Re-render panel sambil pertahankan card yang sedang terbuka
+    const openIds = _rolesOpenCards();
+    await _renderRolesPanel();
+    openIds.forEach(openId => {
+      const body    = document.getElementById(`role-body-${openId}`);
+      const chevron = document.getElementById(`chevron-${openId}`);
+      if (body) { body.style.display = 'block'; chevron.style.transform = 'rotate(180deg)'; }
+    });
   } else {
     showToast(res?.message || 'Gagal menyimpan.', 'error');
   }
+}
+
+/** Kembalikan array id role-card yang saat ini expand */
+function _rolesOpenCards() {
+  return Array.from(document.querySelectorAll('[id^="role-body-"]'))
+    .filter(el => el.style.display !== 'none')
+    .map(el => el.id.replace('role-body-', ''));
 }
 
 function showRoleForm(role) {

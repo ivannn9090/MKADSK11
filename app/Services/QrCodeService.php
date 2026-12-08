@@ -9,7 +9,8 @@ use chillerlan\QRCode\Output\QROutputInterface;
 
 /**
  * Service pembungkus chillerlan/php-qrcode.
- * Menghasilkan file PNG ke public/uploads/qrcodes/ dan
+ * Output: SVG (tidak butuh GD extension, kompatibel semua hosting).
+ * Menghasilkan file SVG ke public/uploads/qrcodes/ dan
  * mengembalikan path relatif-publik-nya.
  */
 class QrCodeService
@@ -31,11 +32,12 @@ class QrCodeService
     }
 
     /**
-     * Generate QR Code PNG untuk $content dan simpan ke disk.
+     * Generate QR Code SVG untuk $content dan simpan ke disk.
+     * Menggunakan SVG agar tidak bergantung pada GD extension.
      *
      * @param  string $content  Teks/URL yang di-encode ke QR
      * @param  string $filename Nama file tanpa ekstensi (default: random)
-     * @return string           Path relatif-publik (misalnya uploads/qrcodes/abc123.png)
+     * @return string           Path relatif-publik (misalnya uploads/qrcodes/abc123.svg)
      */
     public function generate(string $content, string $filename = ''): string
     {
@@ -45,22 +47,19 @@ class QrCodeService
 
         // Hapus ekstensi jika sudah disertakan
         $filename = pathinfo($filename, PATHINFO_FILENAME);
-        $filePath = $this->storageDir . $filename . '.png';
+        $filePath = $this->storageDir . $filename . '.svg';
 
         $options = new QROptions([
-            'outputType'     => QROutputInterface::GDIMAGE_PNG,
-            'eccLevel'       => EccLevel::M,
-            'scale'          => 10,      // piksel per modul → 10×10 = 250-an px untuk ~25 modul
-            'imageBase64'    => false,
-            'marginSize'     => 2,
-            'imageTransparent' => false,
-            'imageTransparencyBG' => [255, 255, 255],
+            'outputType'   => QROutputInterface::MARKUP_SVG,
+            'eccLevel'     => EccLevel::M,
+            'scale'        => 10,
+            'outputBase64' => false,
         ]);
 
         $qrcode = new QRCode($options);
         $qrcode->render($content, $filePath);
 
-        return $this->publicDir . $filename . '.png';
+        return $this->publicDir . $filename . '.svg';
     }
 
     /**

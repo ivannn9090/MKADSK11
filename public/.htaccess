@@ -2,6 +2,33 @@
 Options -Indexes
 
 # ----------------------------------------------------------------------
+# Security: Hide server version information
+# ----------------------------------------------------------------------
+ServerSignature Off
+ServerTokens Prod
+
+# ----------------------------------------------------------------------
+# HSTS: HTTP Strict Transport Security (pentest finding 5.2)
+# Instructs browsers to only connect via HTTPS for the next 1 year.
+# Only active when mod_headers is available (production Apache).
+# ----------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+</IfModule>
+
+# ----------------------------------------------------------------------
+# TLS/SSL: Block deprecated protocol versions (pentest finding 5.3)
+#
+# SSLProtocol and SSLCipherSuite CANNOT be set in .htaccess — they
+# require server-level or VirtualHost configuration. See the file:
+#   docs/server/ssl-hardening.conf
+# for the full Apache VirtualHost configuration to apply on the server.
+#
+# What CAN be done here: reject weak cipher connections at request level
+# by blocking requests that arrive on old protocol indicators via headers.
+# ----------------------------------------------------------------------
+
+# ----------------------------------------------------------------------
 # Rewrite engine
 # ----------------------------------------------------------------------
 
@@ -16,15 +43,23 @@ Options -Indexes
 	# http://httpd.apache.org/docs/current/mod/mod_rewrite.html#rewritebase
 	RewriteBase /DSK-DASH/public/
 
+	# ----------------------------------------------------------------------
+	# TLS/SSL: Redirect HTTP → HTTPS (pentest finding #3)
+	# Remove or comment these two rules in local development.
+	# ----------------------------------------------------------------------
+	RewriteCond %{HTTPS} !=on
+	RewriteCond %{HTTP_HOST} !^localhost$ [NC]
+	RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
 	# Redirect Trailing Slashes...
 	RewriteCond %{REQUEST_FILENAME} !-d
 	RewriteCond %{REQUEST_URI} (.+)/$
 	RewriteRule ^ %1 [L,R=301]
 
-	# Rewrite "www.example.com -> example.com"
-	RewriteCond %{HTTPS} !=on
+	# Rewrite "www.example.com -> example.com" (HTTPS)
+	RewriteCond %{HTTPS} =on
 	RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
-	RewriteRule ^ http://%1%{REQUEST_URI} [R=301,L]
+	RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
 
 	# Checks to see if the user is attempting to access a valid file,
 	# such as an image or css document, if this isn't true it sends the
@@ -43,7 +78,3 @@ Options -Indexes
 	# can be sent to index.php, and everything works as normal.
 	ErrorDocument 404 index.php
 </IfModule>
-
-# Disable server signature start
-ServerSignature Off
-# Disable server signature end

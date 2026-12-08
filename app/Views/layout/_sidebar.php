@@ -132,6 +132,19 @@
       <span>Pengaturan Telaah</span>
     </a>
 
+    <!-- ── Tools ───────────────────────────────────────────────── -->
+    <div class="nav-section-label shortlink-nav-only" style="display:none">Tools</div>
+
+    <a href="#" class="nav-item shortlink-nav-only" data-page="short_links" data-label="Short URL" style="display:none">
+      <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M17 7h-4v2h4c1.65 0 3 1.35 3 3s-1.35 3-3 3h-4v2h4c2.76 0 5-2.24 5-5s-2.24-5-5-5zm-6 8H7c-1.65 0-3-1.35-3-3s1.35-3 3-3h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-2zm-3-4h8v2H8v-2z"/></svg>
+      <span>Short URL</span>
+    </a>
+
+    <a href="#" class="nav-item biolink-nav-only" data-page="biolink" data-label="Biolink" style="display:none">
+      <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+      <span>Biolink</span>
+    </a>
+
   </nav>
 
   <div class="sidebar-footer">

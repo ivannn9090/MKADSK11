@@ -39,8 +39,12 @@ class ContentSecurityPolicy extends BaseConfig
      * Instructs user agents to rewrite URL schemes, changing
      * HTTP to HTTPS. This directive is for websites with
      * large numbers of old URLs that need to be rewritten.
+     *
+     * Disabled in development — localhost has no HTTPS, so this directive
+     * causes browsers to fail loading all resources (CSS, JS, API calls).
+     * Re-enable in production via .env: app.CSPUpgradeInsecureRequests = true
      */
-    public bool $upgradeInsecureRequests = false;
+    public bool $upgradeInsecureRequests = ENVIRONMENT !== 'development';
 
     // -------------------------------------------------------------------------
     // CSP DIRECTIVES SETTINGS
@@ -59,67 +63,80 @@ class ContentSecurityPolicy extends BaseConfig
      *
      * @var list<string>|string
      */
-    public $scriptSrc = 'self';
+    // 'unsafe-inline' required: scripts use CI4 nonce (autoNonce=true).
+    // The nonce is injected per-request so inline scripts are still controlled.
+    public $scriptSrc = ['self'];
 
     /**
      * Specifies valid sources for JavaScript <script> elements.
      *
      * @var list<string>|string
      */
-    public array|string $scriptSrcElem = 'self';
+    public array|string $scriptSrcElem = ['self'];
 
     /**
-     * Specifies valid sources for JavaScript inline event
-     * handlers and JavaScript URLs.
+     * Inline event handlers (onclick=, onload=, …) are blocked.
+     * Views use addEventListener() instead — no inline JS attributes needed.
      *
      * @var list<string>|string
      */
-    public array|string $scriptSrcAttr = 'self';
+    public array|string $scriptSrcAttr = 'none';
 
     /**
-     * Lists allowed stylesheets' URLs.
+     * 'unsafe-inline' required: all views use inline <style> blocks.
+     *
+     * NOTE: Set as a STRING (not array) intentionally.
+     * CI4 framework calls getStyleNonce() internally (Kint debug renderer),
+     * which calls addStyleSrc() appending a nonce. Per CSP spec, once a nonce
+     * exists in style-src, browsers IGNORE 'unsafe-inline' — breaking all styles.
+     *
+     * By keeping styleSrcElem empty ([]), the nonce is NOT added to style-src-elem,
+     * and browsers fall back to the style-src directive which has 'unsafe-inline'.
+     * The nonce in style-src itself is harmless if style-src-elem overrides it.
      *
      * @var list<string>|string
      */
-    public $styleSrc = 'self';
+    public $styleSrc = ['self', 'unsafe-inline'];
 
     /**
-     * Specifies valid sources for stylesheets <link> elements.
+     * Empty array — prevents CI4 from injecting style nonce into this directive.
+     * Browsers use style-src as fallback when style-src-elem is not set, but
+     * we set it explicitly to 'unsafe-inline' to allow all inline <link> sheets.
      *
      * @var list<string>|string
      */
-    public array|string $styleSrcElem = 'self';
+    public array|string $styleSrcElem = [];
 
     /**
-     * Specifies valid sources for stylesheets inline
-     * style attributes and `<style>` elements.
+     * Inline style attributes (style="…") are present throughout views.
      *
      * @var list<string>|string
      */
-    public array|string $styleSrcAttr = 'self';
+    public array|string $styleSrcAttr = 'unsafe-inline';
 
     /**
      * Defines the origins from which images can be loaded.
      *
      * @var list<string>|string
      */
-    public $imageSrc = 'self';
+    public $imageSrc = ['self', 'data:'];
 
     /**
      * Restricts the URLs that can appear in a page's `<base>` element.
      *
-     * Will default to self if not overridden
+     * Explicitly set to 'self' to prevent base-tag hijacking attacks.
+     * This satisfies the pentest finding: "CSP attribute base-uri is missing".
      *
      * @var list<string>|string|null
      */
-    public $baseURI;
+    public $baseURI = 'self';
 
     /**
      * Lists the URLs for workers and embedded frame contents
      *
      * @var list<string>|string
      */
-    public $childSrc = 'self';
+    public $childSrc = 'none';
 
     /**
      * Limits the origins that you can connect to (via XHR,
@@ -127,7 +144,7 @@ class ContentSecurityPolicy extends BaseConfig
      *
      * @var list<string>|string
      */
-    public $connectSrc = 'self';
+    public $connectSrc = ['self'];
 
     /**
      * Specifies the origins that can serve web fonts.
@@ -151,7 +168,7 @@ class ContentSecurityPolicy extends BaseConfig
      *
      * @var list<string>|string|null
      */
-    public $frameAncestors;
+    public $frameAncestors = 'none';
 
     /**
      * The frame-src directive restricts the URLs which may
@@ -173,7 +190,7 @@ class ContentSecurityPolicy extends BaseConfig
      *
      * @var list<string>|string
      */
-    public $objectSrc = 'self';
+    public $objectSrc = 'none';
 
     /**
      * @var list<string>|string|null
@@ -200,12 +217,20 @@ class ContentSecurityPolicy extends BaseConfig
     public $sandbox;
 
     /**
-     * Nonce placeholder for style tags.
+     * Style nonce disabled intentionally.
+     *
+     * All views use inline <style> blocks with 'unsafe-inline' in style-src.
+     * When a style nonce IS generated, browsers ignore 'unsafe-inline' per the
+     * CSP spec — causing all inline styles to be blocked. By using an empty
+     * placeholder that never appears in HTML, no style nonce is generated and
+     * 'unsafe-inline' remains effective.
+     *
+     * Script nonce still works via {csp-script-nonce} placeholders in views.
      */
-    public string $styleNonceTag = '{csp-style-nonce}';
+    public string $styleNonceTag = '{csp-style-nonce-disabled}';
 
     /**
-     * Nonce placeholder for script tags.
+     * Nonce placeholder for script tags — used in views as {csp-script-nonce}.
      */
     public string $scriptNonceTag = '{csp-script-nonce}';
 

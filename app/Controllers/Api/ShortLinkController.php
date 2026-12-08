@@ -83,9 +83,14 @@ class ShortLinkController extends BaseApiController
             $slug = $this->model->generateUniqueSlug();
         }
 
-        // Generate QR Code
+        // Generate QR Code (graceful fallback jika GD tidak tersedia di hosting)
         $shortUrl = base_url('s/' . $slug);
-        $qrPath   = $this->qrService->generate($shortUrl, $slug);
+        try {
+            $qrPath = $this->qrService->generate($shortUrl, $slug);
+        } catch (\Throwable $e) {
+            log_message('error', '[ShortLink] QR generation failed: ' . $e->getMessage());
+            $qrPath = null;
+        }
 
         // Simpan ke database
         $data = [
@@ -104,9 +109,9 @@ class ShortLinkController extends BaseApiController
             return $this->fail('Gagal menyimpan short link: ' . implode(', ', $this->model->errors()), 422);
         }
 
-        $record             = $this->model->find($id);
+        $record              = $this->model->find($id);
         $record['short_url'] = $shortUrl;
-        $record['qr_url']   = $this->qrService->publicUrl($qrPath);
+        $record['qr_url']    = $qrPath ? $this->qrService->publicUrl($qrPath) : null;
 
         $this->auditLog('Membuat short link', 'short_links', $id, null, $record);
 
