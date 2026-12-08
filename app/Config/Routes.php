@@ -259,6 +259,27 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
             $routes->put('notifikasi/read-all',    'AdminLtkController::notifikasiReadAll');
         });
 
+        // ── Short Links (URL Shortener & QR Code) ───────────────────
+        $routes->get('short-links',              'ShortLinkController::index');
+        $routes->post('short-links',             'ShortLinkController::create');
+        $routes->get('short-links/(:num)',        'ShortLinkController::show/$1');
+        $routes->delete('short-links/(:num)',     'ShortLinkController::delete/$1');
+        $routes->get('short-links/(:num)/logs',  'ShortLinkController::logs/$1');
+
+        // ── Biolink (Multi-Card Biolink Manager) ────────────────────
+        $routes->get('biolink/cards',                                    'BiolinkController::listCards');
+        $routes->post('biolink/cards',                                   'BiolinkController::createCard');
+        $routes->get('biolink/cards/(:num)',                             'BiolinkController::showCard/$1');
+        $routes->post('biolink/cards/(:num)',                            'BiolinkController::updateCard/$1');
+        $routes->delete('biolink/cards/(:num)',                          'BiolinkController::deleteCard/$1');
+        $routes->patch('biolink/cards/(:num)/toggle',                   'BiolinkController::toggleCard/$1');
+        $routes->get('biolink/cards/(:num)/items',                      'BiolinkController::getItems/$1');
+        $routes->post('biolink/cards/(:num)/items',                     'BiolinkController::createItem/$1');
+        $routes->put('biolink/cards/(:num)/items/reorder',              'BiolinkController::reorderItems/$1');
+        $routes->put('biolink/cards/(:num)/items/(:num)',               'BiolinkController::updateItem/$1/$2');
+        $routes->delete('biolink/cards/(:num)/items/(:num)',            'BiolinkController::deleteItem/$1/$2');
+        $routes->patch('biolink/cards/(:num)/items/(:num)/toggle',      'BiolinkController::toggleItem/$1/$2');
+
         // ── Schedule ────────────────────────────────────────────────
         $routes->group('schedule', ['namespace' => 'App\Controllers\Api\Schedule'], static function ($routes) {
 
@@ -300,5 +321,12 @@ $routes->get('/', 'WebController::index');
 $routes->get('login', 'WebController::login');
 // OAuth2 Callback dari Google — landing page sederhana yang post ke API
 $routes->get('google-oauth-callback', 'WebController::googleOauthCallback');
+
+// ── Short URL redirect (publik, tanpa JWT) ──────────────────
+$routes->get('s/(:any)', 'RedirectController::redirect/$1');
+
+// ── Biolink halaman publik (tanpa JWT) ─────────────────────
+$routes->get('biolink-foto/(:any)', 'BiolinkPublicController::foto/$1');
+$routes->get('biolink/(:any)',      'BiolinkPublicController::show/$1');
 // Catch-all hanya untuk path yang BUKAN aset statis dan bukan api
 $routes->get('app/(:any)', 'WebController::index');
