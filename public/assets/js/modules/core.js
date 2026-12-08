@@ -259,6 +259,12 @@ function _updateUIState() {
     }
   }
 
+   // ── Tools: Short URL & Biolink — tampil untuk semua user yang login ──────
+  document.querySelectorAll('.shortlink-nav-only').forEach(el => {
+    el.style.display = el.tagName === 'DIV' ? 'block' : 'flex';
+  });
+  document.querySelectorAll('.biolink-nav-only').forEach(el => el.style.display = 'flex');
+   
   // Role KHUSUS LTK saja (tidak punya akses ke modul MKA utama):
   if (['klien', 'pic_telaah'].includes(currentUser.role)) {
     ['kegiatan','off_budget','laporan','users','teams','audit','rpd','serasi','settings'].forEach(p => {
@@ -424,6 +430,9 @@ function navigateTo(page) {
     ltk_form_builder:     'Form Builder',
     ltk_laporan:          'Laporan Telaah',
     ltk_admin:            'Pengaturan Layanan Telaah',
+      // ── Tools ──
+    short_links:          'URL Shortener & QR Code',
+    biolink:              'Biolink Manager',
   };
   document.getElementById('pageTitle').textContent = titles[page] || page;
   loadPage(page);
@@ -459,6 +468,9 @@ function loadPage(page) {
     case 'ltk_form_builder':     renderLtkFormBuilder();     break;
     case 'ltk_laporan':          renderLtkLaporan();         break;
     case 'ltk_admin':            renderLtkAdmin();           break;
+        // ── Tools ──
+    case 'short_links':          renderShortLinks();         break;
+    case 'biolink':              renderBiolink();            break;
     default: content.innerHTML = '<p style="padding:24px">Halaman tidak ditemukan.</p>';
   }
 }
