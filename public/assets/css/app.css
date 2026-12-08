@@ -953,6 +953,103 @@ textarea { resize: vertical; min-height: 80px; }
 }
 
 
+/* ---- Laporan Anggaran — Expand/Collapse Rincian ---- */
+.ang-expand-cell {
+  width: 36px;
+  text-align: center;
+}
+.ang-expand-icon {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--gray-400);
+  transition: color .15s;
+  user-select: none;
+}
+.ang-row-parent:hover .ang-expand-icon { color: var(--primary); }
+.ang-expand-icon.ang-icon-open { color: var(--primary); }
+
+.ang-row-parent { transition: background .12s; }
+.ang-row-parent.ang-open > td { background: var(--primary-pale) !important; }
+
+.ang-row-detail > td { padding: 0 !important; border-bottom: 2px solid var(--primary-light) !important; }
+
+.ang-detail-inner {
+  background: #f0f7ff;
+  padding: 0;
+  animation: angDetailFadeIn .18s ease;
+}
+@keyframes angDetailFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.loading-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  font-size: 13px;
+  color: var(--gray-500);
+}
+
+/* Tabel rincian nested */
+.ang-rincian-wrap {
+  overflow-x: auto;
+  border-top: 1px solid #bfdbfe;
+}
+.ang-rincian-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.ang-rincian-table th {
+  background: #dbeafe;
+  padding: 8px 12px;
+  font-weight: 600;
+  color: #1e40af;
+  border-bottom: 1px solid #bfdbfe;
+  white-space: nowrap;
+}
+.ang-rincian-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #e0eeff;
+  vertical-align: middle;
+  background: #f0f7ff;
+}
+.ang-rincian-table tbody tr:last-child td { border-bottom: none; }
+.ang-rincian-table tbody tr:hover td { background: #e0f0ff; }
+
+/* Baris total footer rincian */
+.ang-rincian-foot td {
+  background: #dbeafe !important;
+  border-top: 2px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 12.5px;
+}
+
+/* Progress bar serapan inline */
+.ang-serapan-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.ang-serapan-bar {
+  width: 60px;
+  height: 6px;
+  background: var(--gray-200);
+  border-radius: 99px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ang-serapan-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width .3s ease;
+}
+
+.text-danger { color: #ef4444; }
+
 /* ---- RPD Tables ---- */
 .rpd-table-wrap {
   background: #fff;
