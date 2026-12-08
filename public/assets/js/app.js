@@ -279,6 +279,9 @@ function loadPage(page) {
     case 'ltk_tugas_pic':        renderLtkTugasPic();       break;
     case 'ltk_form_builder':     renderLtkFormBuilder();    break;
     case 'ltk_laporan':          renderLtkLaporan();        break;
+        // ── Tools ──
+    case 'short_links':          renderShortLinks();        break;
+    case 'biolink':              renderBiolink();           break;
     default: content.innerHTML = '<p style="padding:24px">Halaman tidak ditemukan.</p>';
   }
 }
