@@ -302,10 +302,10 @@ async function showKegiatanDetail(id) {
         </div>
       </div>
 
-      <!-- Tabel Task & Subtask -->
+      <!-- Tabel Ringkasan Task -->
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <div style="font-weight:700;font-size:13.5px;color:var(--gray-900)">
-          Ringkasan Task & Subtask
+          Ringkasan Task
           <span style="font-size:12px;font-weight:400;color:var(--gray-500);margin-left:6px">(${k.tasks_selesai}/${k.total_tasks} selesai · ${k.progress}%)</span>
         </div>
         <button class="btn btn-sm" onclick="downloadLaporanKegiatan(${k.id})"
@@ -323,7 +323,7 @@ async function showKegiatanDetail(id) {
           <thead>
             <tr style="background:var(--gray-50)">
               <th style="width:32px">#</th>
-              <th>Task / Subtask</th>
+              <th>Task</th>
               <th style="width:90px">PIC</th>
               <th style="width:100px;text-align:center">Status</th>
               <th style="width:110px;text-align:center">Tgl Berjalan</th>
@@ -1331,9 +1331,7 @@ function _kegiatanTaskTableRows(tasks) {
 
   tasks.forEach(t => {
     rows += _taskInfoRow(t, no++, false);
-    (t.subtasks || []).forEach(s => {
-      rows += _taskInfoRow(s, null, true);
-    });
+    // subtask tidak ditampilkan di ringkasan
   });
 
   return rows;
