@@ -5,7 +5,7 @@ namespace App\Services;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use chillerlan\QRCode\Common\EccLevel;
-use chillerlan\QRCode\Output\QROutputInterface;
+use chillerlan\QRCode\Output\QRMarkupSVG;
 
 /**
  * Service pembungkus chillerlan/php-qrcode.
@@ -50,10 +50,10 @@ class QrCodeService
         $filePath = $this->storageDir . $filename . '.svg';
 
         $options = new QROptions([
-            'outputType'   => QROutputInterface::MARKUP_SVG,
-            'eccLevel'     => EccLevel::M,
-            'scale'        => 10,
-            'outputBase64' => false,
+            'outputInterface' => QRMarkupSVG::class,
+            'eccLevel'        => EccLevel::M,
+            'scale'           => 10,
+            'outputBase64'    => false,
         ]);
 
         $qrcode = new QRCode($options);
