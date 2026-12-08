@@ -84,4 +84,71 @@ class LaporanController extends BaseApiController
 
         return $this->success(['rows' => $rows, 'totals' => $totals]);
     }
+
+    // -------------------------------------------------------------------------
+    // GET api/v1/laporan/anggaran/:id/rincian
+    // Dropdown rincian anggaran per kegiatan — setiap komponen + realisasi terpakai
+    // -------------------------------------------------------------------------
+    public function anggaranRincian(int $kegiatanId): ResponseInterface
+    {
+        $db = \Config\Database::connect();
+
+        // Pastikan kegiatan ada (dan klien hanya boleh lihat tim-nya)
+        $kBuilder = $db->table('kegiatan k')
+                       ->select('k.id, k.nama_kegiatan, k.pagu_anggaran, k.status, t.nama_tim')
+                       ->join('teams t', 't.id = k.team_id', 'left')
+                       ->where('k.id', $kegiatanId);
+
+        if ($this->userRole() === 'klien') {
+            $kBuilder->join('team_members tm2', 'tm2.team_id = k.team_id AND tm2.user_id = ' . $this->userId());
+        }
+
+        $kegiatan = $kBuilder->get()->getRowArray();
+        if (!$kegiatan) {
+            return $this->fail('Kegiatan tidak ditemukan atau akses ditolak.', 404);
+        }
+
+        // Rincian anggaran per komponen + realisasi yang sudah terpakai
+        $rincian = $db->query("
+            SELECT
+                ra.id,
+                ra.urutan,
+                ra.komponen,
+                ra.uraian,
+                ra.qty,
+                ra.satuan_qty,
+                ra.volume,
+                ra.satuan_vol,
+                ra.harga_satuan,
+                ra.subtotal,
+                COALESCE(SUM(rl.nominal), 0)                                   AS total_realisasi,
+                ra.subtotal - COALESCE(SUM(rl.nominal), 0)                     AS sisa,
+                CASE WHEN ra.subtotal > 0
+                     THEN ROUND(COALESCE(SUM(rl.nominal), 0) / ra.subtotal * 100, 2)
+                     ELSE 0 END                                                 AS persentase_serapan
+            FROM rincian_anggaran ra
+            LEFT JOIN realisasi_anggaran rl ON rl.rincian_anggaran_id = ra.id
+            WHERE ra.kegiatan_id = {$kegiatanId}
+            GROUP BY ra.id
+            ORDER BY ra.urutan ASC, ra.id ASC
+        ")->getResultArray();
+
+        // Angka total rincian
+        $totalSubtotal    = array_sum(array_column($rincian, 'subtotal'));
+        $totalRealisasi   = array_sum(array_column($rincian, 'total_realisasi'));
+        $totalSisa        = $totalSubtotal - $totalRealisasi;
+        $persentaseTotal  = $totalSubtotal > 0
+            ? round($totalRealisasi / $totalSubtotal * 100, 2) : 0;
+
+        return $this->success([
+            'kegiatan' => $kegiatan,
+            'rincian'  => $rincian,
+            'totals'   => [
+                'total_subtotal'      => $totalSubtotal,
+                'total_realisasi'     => $totalRealisasi,
+                'total_sisa'          => $totalSisa,
+                'persentase_serapan'  => $persentaseTotal,
+            ],
+        ]);
+    }
 }
