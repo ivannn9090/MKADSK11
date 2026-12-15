@@ -83,25 +83,137 @@ async function loadLaporanAnggaran() {
       <table id="tblAnggaran">
         <thead>
           <tr>
+            <th style="width:36px"></th>
             <th>No</th><th>Nama Kegiatan</th><th>Tim</th>
             <th>Pagu Anggaran</th><th>Realisasi</th><th>Sisa</th><th>Serapan</th><th>Status</th>
           </tr>
         </thead>
-        <tbody>
-          ${rows.map((r, i) => `
-            <tr>
-              <td>${i+1}</td>
-              <td>${esc(r.nama_kegiatan)}</td>
-              <td>${esc(r.nama_tim || '—')}</td>
-              <td>${rupiah(r.pagu_anggaran)}</td>
-              <td>${rupiah(r.total_realisasi)}</td>
-              <td>${rupiah(r.sisa_anggaran)}</td>
-              <td>${r.persentase_serapan}%</td>
-              <td><span class="status-badge status-${r.status}">${statusLabel(r.status)}</span></td>
-            </tr>
-          `).join('') || '<tr><td colspan="8" style="text-align:center;padding:24px;color:#94a3b8">Tidak ada data</td></tr>'}
+        <tbody id="tbodyAnggaran">
+          ${rows.length === 0
+            ? '<tr><td colspan="9" style="text-align:center;padding:24px;color:#94a3b8">Tidak ada data</td></tr>'
+            : rows.map((r, i) => `
+              <tr class="ang-row-parent" data-id="${r.id}" onclick="toggleAnggaranRincian(${r.id}, this)" style="cursor:pointer">
+                <td class="ang-expand-cell"><span class="ang-expand-icon" id="ang-icon-${r.id}">▶</span></td>
+                <td>${i+1}</td>
+                <td><strong>${esc(r.nama_kegiatan)}</strong></td>
+                <td>${esc(r.nama_tim || '—')}</td>
+                <td>${rupiah(r.pagu_anggaran)}</td>
+                <td>${rupiah(r.total_realisasi)}</td>
+                <td class="${+r.sisa_anggaran < 0 ? 'text-danger' : ''}">${rupiah(r.sisa_anggaran)}</td>
+                <td>
+                  <div class="ang-serapan-wrap">
+                    <div class="ang-serapan-bar"><div class="ang-serapan-fill" style="width:${Math.min(r.persentase_serapan,100)}%;background:${serapanColor(r.persentase_serapan)}"></div></div>
+                    <span>${r.persentase_serapan}%</span>
+                  </div>
+                </td>
+                <td><span class="status-badge status-${r.status}">${statusLabel(r.status)}</span></td>
+              </tr>
+              <tr class="ang-row-detail" id="ang-detail-${r.id}" style="display:none">
+                <td colspan="9" style="padding:0">
+                  <div class="ang-detail-inner" id="ang-detail-inner-${r.id}">
+                    <div class="loading-inline"><div class="spinner"></div> Memuat rincian…</div>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
         </tbody>
       </table>
     </div>
   `;
+}
+
+/** Toggle expand/collapse baris rincian anggaran per kegiatan */
+async function toggleAnggaranRincian(id, parentRow) {
+  const detailRow  = document.getElementById(`ang-detail-${id}`);
+  const icon       = document.getElementById(`ang-icon-${id}`);
+  const innerWrap  = document.getElementById(`ang-detail-inner-${id}`);
+  const isOpen     = detailRow.style.display !== 'none';
+
+  if (isOpen) {
+    detailRow.style.display = 'none';
+    icon.textContent = '▶';
+    icon.classList.remove('ang-icon-open');
+    return;
+  }
+
+  // Buka dulu (tampilkan spinner)
+  detailRow.style.display = '';
+  icon.textContent = '▼';
+  icon.classList.add('ang-icon-open');
+
+  // Kalau sudah pernah di-load (ada tabel), langsung tampil ulang
+  if (innerWrap.dataset.loaded === '1') return;
+
+  const res = await apiGet(`laporan/anggaran/${id}/rincian`);
+  if (!res || !res.status) {
+    innerWrap.innerHTML = '<div style="padding:16px;color:#ef4444">Gagal memuat rincian.</div>';
+    return;
+  }
+
+  const { rincian, totals: rt } = res.data;
+  innerWrap.dataset.loaded = '1';
+
+  if (!rincian || rincian.length === 0) {
+    innerWrap.innerHTML = '<div style="padding:16px;color:#94a3b8;font-size:13px">Belum ada rincian anggaran untuk kegiatan ini.</div>';
+    return;
+  }
+
+  innerWrap.innerHTML = `
+    <div class="ang-rincian-wrap">
+      <table class="ang-rincian-table">
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Komponen</th>
+            <th>Uraian</th>
+            <th style="text-align:right">Qty</th>
+            <th style="text-align:right">Vol</th>
+            <th style="text-align:right">Harga Satuan</th>
+            <th style="text-align:right">Subtotal</th>
+            <th style="text-align:right">Realisasi</th>
+            <th style="text-align:right">Sisa</th>
+            <th>Serapan</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rincian.map((rc, i) => `
+            <tr>
+              <td>${i+1}</td>
+              <td><strong>${esc(rc.komponen)}</strong></td>
+              <td>${esc(rc.uraian || '—')}</td>
+              <td style="text-align:right">${rc.qty} ${esc(rc.satuan_qty || '')}</td>
+              <td style="text-align:right">${rc.volume} ${esc(rc.satuan_vol || '')}</td>
+              <td style="text-align:right">${rupiah(rc.harga_satuan)}</td>
+              <td style="text-align:right"><strong>${rupiah(rc.subtotal)}</strong></td>
+              <td style="text-align:right">${rupiah(rc.total_realisasi)}</td>
+              <td style="text-align:right" class="${+rc.sisa < 0 ? 'text-danger' : ''}">${rupiah(rc.sisa)}</td>
+              <td>
+                <div class="ang-serapan-wrap" style="min-width:80px">
+                  <div class="ang-serapan-bar"><div class="ang-serapan-fill" style="width:${Math.min(rc.persentase_serapan,100)}%;background:${serapanColor(rc.persentase_serapan)}"></div></div>
+                  <span>${rc.persentase_serapan}%</span>
+                </div>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+        <tfoot>
+          <tr class="ang-rincian-foot">
+            <td colspan="6" style="text-align:right;font-weight:700">Total Rincian</td>
+            <td style="text-align:right;font-weight:700">${rupiah(rt.total_subtotal)}</td>
+            <td style="text-align:right;font-weight:700">${rupiah(rt.total_realisasi)}</td>
+            <td style="text-align:right;font-weight:700" class="${+rt.total_sisa < 0 ? 'text-danger' : ''}">${rupiah(rt.total_sisa)}</td>
+            <td style="font-weight:700">${rt.persentase_serapan}%</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  `;
+}
+
+/** Warna progress bar serapan anggaran */
+function serapanColor(pct) {
+  if (pct >= 90) return '#22c55e';
+  if (pct >= 60) return '#3b82f6';
+  if (pct >= 30) return '#f59e0b';
+  return '#ef4444';
 }

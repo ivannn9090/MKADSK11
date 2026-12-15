@@ -63,11 +63,19 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->delete('kegiatan/(:num)/anggaran/(:num)', 'AnggaranController::delete/$1/$2');
 
         // Rincian Anggaran — komponen biaya per kegiatan
-        $routes->get('kegiatan/(:num)/rincian',            'RincianAnggaranController::index/$1');
-        $routes->get('kegiatan/(:num)/rincian/sisa',       'RincianAnggaranController::sisa/$1');
-        $routes->post('kegiatan/(:num)/rincian',           'RincianAnggaranController::create/$1');
-        $routes->put('kegiatan/(:num)/rincian/(:num)',     'RincianAnggaranController::update/$1/$2');
-        $routes->delete('kegiatan/(:num)/rincian/(:num)', 'RincianAnggaranController::delete/$1/$2');
+        $routes->get('kegiatan/(:num)/rincian',                     'RincianAnggaranController::index/$1');
+        $routes->get('kegiatan/(:num)/rincian/sisa',                'RincianAnggaranController::sisa/$1');
+        $routes->post('kegiatan/(:num)/rincian',                    'RincianAnggaranController::create/$1');
+        $routes->put('kegiatan/(:num)/rincian/(:num)',              'RincianAnggaranController::update/$1/$2');
+        $routes->delete('kegiatan/(:num)/rincian/(:num)',           'RincianAnggaranController::delete/$1/$2');
+
+        // Sumber Anggaran on-budget — ambil dari on-budget lain
+        $routes->get('kegiatan/(:num)/sumber',                      'RincianAnggaranController::sumberIndex/$1');
+        $routes->post('kegiatan/(:num)/sumber',                     'RincianAnggaranController::sumberCreate/$1');
+        $routes->put('kegiatan/(:num)/sumber/(:num)',               'RincianAnggaranController::sumberUpdate/$1/$2');
+        $routes->delete('kegiatan/(:num)/sumber/(:num)',            'RincianAnggaranController::sumberDelete/$1/$2');
+        // Alokasi yang dialihkan dari on-budget ini ke kegiatan lain
+        $routes->get('kegiatan/(:num)/sumber-dialihkan',            'RincianAnggaranController::sumberDialihkan/$1');
 
         // Dokumen (nested under kegiatan)
         $routes->get('kegiatan/(:num)/dokumen',                   'DokumenController::index/$1');
@@ -115,8 +123,9 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->put('notifikasi/(:num)/read', 'NotifikasiController::markRead/$1');
 
         // Laporan
-        $routes->get('laporan/progress', 'LaporanController::progress');
-        $routes->get('laporan/anggaran', 'LaporanController::anggaran');
+        $routes->get('laporan/progress',                    'LaporanController::progress');
+        $routes->get('laporan/anggaran',                    'LaporanController::anggaran');
+        $routes->get('laporan/anggaran/(:num)/rincian',     'LaporanController::anggaranRincian/$1');
 
         // Audit Log
         $routes->get('audit-log', 'AuditLogController::index');

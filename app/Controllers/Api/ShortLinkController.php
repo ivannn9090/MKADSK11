@@ -35,13 +35,15 @@ class ShortLinkController extends BaseApiController
     // -------------------------------------------------------------------------
     public function index(): \CodeIgniter\HTTP\ResponseInterface
     {
-        $links = $this->model->getByUser($this->userId());
+        $myId  = $this->userId();
+        $links = $this->model->getAll();
 
-        // Tambahkan URL penuh untuk setiap link
+        // Tambahkan URL penuh + flag kepemilikan untuk setiap link
         $baseUrl = base_url();
         foreach ($links as &$link) {
             $link['short_url'] = $baseUrl . 's/' . $link['slug'];
             $link['qr_url']    = $link['qr_path'] ? $this->qrService->publicUrl($link['qr_path']) : null;
+            $link['is_mine']   = (int)$link['user_id'] === $myId;
         }
         unset($link);
 

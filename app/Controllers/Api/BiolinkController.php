@@ -49,10 +49,18 @@ class BiolinkController extends BaseApiController
     // CARD
     // =========================================================================
 
-    /** GET api/v1/biolink/cards — semua card milik user login */
+    /** GET api/v1/biolink/cards — semua card (seluruh user) + keterangan pembuat */
     public function listCards(): \CodeIgniter\HTTP\ResponseInterface
     {
-        $cards = $this->cardModel->getAllByUserId($this->userId());
+        $myId  = $this->userId();
+        $cards = $this->cardModel->getAllWithOwner();
+
+        // Tandai card mana yang milik user saat ini
+        foreach ($cards as &$card) {
+            $card['is_mine'] = (int)$card['user_id'] === $myId;
+        }
+        unset($card);
+
         return $this->success($cards);
     }
 

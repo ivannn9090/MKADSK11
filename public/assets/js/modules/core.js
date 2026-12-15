@@ -238,8 +238,8 @@ function _updateUIState() {
                       .some(p => hasPermission(p));
 
   if (hasAnyLtk) {
-    // Tampilkan section label
-    document.querySelectorAll('.nav-section-label.ltk-only').forEach(el => el.style.display = 'block');
+    // Tampilkan nav-group dropdown Telaah Konsep
+    document.querySelectorAll('.nav-group.ltk-only').forEach(el => el.style.display = 'block');
 
     // TU / input / antrian menus
     if (hasPermission('ltk.input') || hasPermission('ltk.antrian') || hasPermission('ltk.verifikasi') || isAdmin) {

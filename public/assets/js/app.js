@@ -128,11 +128,8 @@ function initUI() {
   // ── Layanan Telaah Konsep — tampilkan item sesuai role ──
   const LTK_ROLES = ['admin', 'tu', 'pic_telaah', 'klien'];
   if (LTK_ROLES.includes(currentUser.role)) {
-    // Tampilkan section label
-    document.querySelectorAll('.ltk-only').forEach(el => el.style.display = 'flex');
-    document.querySelectorAll('.nav-section-label.ltk-only').forEach(el => {
-      el.style.display = 'block';
-    });
+    // Tampilkan nav-group dropdown Telaah Konsep
+    document.querySelectorAll('.nav-group.ltk-only').forEach(el => el.style.display = 'block');
     // Sembunyikan dulu semua item per sub-role
     document.querySelectorAll('.ltk-tu-only').forEach(el => el.style.display = 'none');
     document.querySelectorAll('.ltk-pic-only').forEach(el => el.style.display = 'none');
@@ -148,7 +145,7 @@ function initUI() {
       document.querySelectorAll('.ltk-klien-only').forEach(el => el.style.display = 'flex');
     }
   } else {
-    document.querySelectorAll('.ltk-only').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.nav-group.ltk-only').forEach(el => el.style.display = 'none');
   }
 
   // Sembunyikan menu utama (On Budget, Off Budget, Laporan, dll) untuk role LTK-only
