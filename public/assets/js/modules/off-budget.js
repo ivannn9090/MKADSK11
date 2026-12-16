@@ -4,6 +4,9 @@
    ============================================================ */
 'use strict';
 
+// Cache data selesai untuk filter tahun (off_budget)
+let _obSelesaiAll = [];
+
 // ---------------------------------------------------------------
 // Off Budget Page
 // ---------------------------------------------------------------
@@ -11,49 +14,119 @@ async function renderOffBudget() {
   const res = await apiGet('off-budget');
   if (!res || !res.status) { showError('Gagal memuat data off-budget'); return; }
 
-  const rows   = res.data || [];
-  const canAdd = hasPermission('kegiatan.create');
+  const allRows = res.data || [];
+  const canAdd  = hasPermission('kegiatan.create');
 
-  const totalPagu      = rows.reduce((s, k) => s + parseFloat(k.pagu_anggaran || 0), 0);
-  const totalRealisasi = rows.reduce((s, k) => s + parseFloat(k.total_realisasi || 0), 0);
-  const totalSumber    = rows.reduce((s, k) => s + parseInt(k.jumlah_sumber || 0), 0);
+  // Pisahkan: Selesai = status 'selesai' ATAU tanggal_selesai tahun sebelumnya
+  const currentYear = new Date().getFullYear();
+  const rowsSelesai = allRows.filter(k =>
+    k.status === 'selesai' || new Date(k.tanggal_selesai).getFullYear() < currentYear
+  );
+  const rows = allRows.filter(k =>
+    k.status !== 'selesai' && new Date(k.tanggal_selesai).getFullYear() >= currentYear
+  );
+
+  // Simpan ke cache agar _filterObSelesai() bisa diakses tanpa closure
+  _obSelesaiAll = rowsSelesai;
+
+  // ── Kumpulkan daftar tahun unik dari rowsSelesai (descending) ──
+  const tahunSelesai = [...new Set(
+    rowsSelesai.map(k => new Date(k.tanggal_selesai).getFullYear())
+  )].sort((a, b) => b - a);
+  const tahunOptions = tahunSelesai.map(y =>
+    `<option value="${y}">${y}</option>`
+  ).join('');
+  const firstYear = tahunSelesai[0] || null;
+  const initList  = firstYear ? rowsSelesai.filter(k => new Date(k.tanggal_selesai).getFullYear() === firstYear) : [];
 
   document.getElementById('mainContent').innerHTML = `
     <div class="section-header">
-      <div class="section-title">Kegiatan Off Budget (${rows.length})</div>
+      <div class="section-title">Kegiatan Off Budget (${allRows.length})</div>
       ${canAdd ? `<button class="btn btn-primary" onclick="showKegiatanForm(null,'off_budget')">
         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
         Tambah Off Budget
       </button>` : ''}
     </div>
 
-    ${rows.length > 0 ? `
-    <div class="stats-grid" style="margin-bottom:20px">
-      <div class="stat-card">
-        <div class="stat-label">Total Kegiatan OB</div>
-        <div class="stat-value">${rows.length}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Total Pagu / Alokasi</div>
-        <div class="stat-value">${rupiahSingkat(totalPagu)}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Total Realisasi</div>
-        <div class="stat-value" style="color:#16a34a">${rupiahSingkat(totalRealisasi)}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Total Sumber Terhubung</div>
-        <div class="stat-value" style="color:#7c3aed">${totalSumber}</div>
-      </div>
-    </div>` : ''}
+    <!-- Tab Aktif / Selesai -->
+    <div class="page-tabs" style="display:flex;gap:0;border-bottom:2px solid var(--gray-200,#e5e7eb);margin-bottom:16px">
+      <button id="obTabAktif" class="page-tab page-tab-active" onclick="_switchObTab('aktif')"
+        style="padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;
+               color:var(--primary,#2563eb);border-bottom:3px solid var(--primary,#2563eb);margin-bottom:-2px">
+        📋 Aktif (${rows.length})
+      </button>
+      <button id="obTabSelesai" class="page-tab" onclick="_switchObTab('selesai')"
+        style="padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;
+               color:var(--gray-500,#6b7280);border-bottom:3px solid transparent;margin-bottom:-2px">
+        ✅ Selesai (${rowsSelesai.length})
+      </button>
+    </div>
 
-    ${rows.length === 0
-      ? emptyState('Belum ada kegiatan off-budget')
-      : `<div class="kegiatan-grid">
-           ${rows.map(k => kegiatanCard(k, `showOffBudgetDetail(${k.id})`)).join('')}
-         </div>`
-    }
+    <div id="obPanelAktif">
+      ${rows.length === 0
+        ? emptyState('Belum ada kegiatan off-budget')
+        : `<div class="kegiatan-grid">
+             ${rows.map(k => kegiatanCard(k, `showOffBudgetDetail(${k.id})`)).join('')}
+           </div>`
+      }
+    </div>
+
+    <div id="obPanelSelesai" style="display:none">
+      ${rowsSelesai.length === 0
+        ? emptyState('Belum ada kegiatan off-budget dari tahun sebelumnya')
+        : `<!-- Dropdown filter tahun -->
+           <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+             <label style="font-size:13px;font-weight:600;color:var(--gray-700,#374151);white-space:nowrap">
+               📅 Filter Tahun:
+             </label>
+             <select id="obSelesaiYearFilter"
+               style="padding:6px 12px;border:1px solid var(--gray-300,#d1d5db);border-radius:6px;
+                      font-size:13px;background:#fff;cursor:pointer"
+               onchange="_filterObSelesai()">
+               ${tahunOptions}
+             </select>
+             <span id="obSelesaiCount" style="font-size:12px;color:var(--gray-500,#6b7280)">
+               ${initList.length} kegiatan
+             </span>
+           </div>
+           <div id="obSelesaiGrid"></div>`
+      }
+    </div>
   `;
+
+  // Render konten awal untuk tahun pertama
+  if (rowsSelesai.length > 0) _filterObSelesai();
+}
+
+/** Ganti panel aktif/selesai di halaman Off Budget */
+function _switchObTab(tab) {
+  const isAktif = tab === 'aktif';
+  document.getElementById('obPanelAktif').style.display   = isAktif ? '' : 'none';
+  document.getElementById('obPanelSelesai').style.display  = isAktif ? 'none' : '';
+  const activeStyle   = 'color:var(--primary,#2563eb);border-bottom:3px solid var(--primary,#2563eb);margin-bottom:-2px';
+  const inactiveStyle = 'color:var(--gray-500,#6b7280);border-bottom:3px solid transparent;margin-bottom:-2px';
+  document.getElementById('obTabAktif').style.cssText   = `padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;${isAktif ? activeStyle : inactiveStyle}`;
+  document.getElementById('obTabSelesai').style.cssText = `padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;${isAktif ? inactiveStyle : activeStyle}`;
+}
+
+/** Filter & render ulang panel Selesai Off Budget berdasarkan tahun */
+function _filterObSelesai() {
+  const sel  = document.getElementById('obSelesaiYearFilter');
+  if (!sel) return;
+  const year = parseInt(sel.value, 10);
+  const list = _obSelesaiAll.filter(k => new Date(k.tanggal_selesai).getFullYear() === year);
+
+  // Update counter
+  const countEl = document.getElementById('obSelesaiCount');
+  if (countEl) countEl.textContent = `${list.length} kegiatan`;
+
+  // Update grid
+  const gridEl = document.getElementById('obSelesaiGrid');
+  if (!gridEl) return;
+  if (!list.length) { gridEl.innerHTML = emptyState('Belum ada kegiatan di tahun ini'); return; }
+  gridEl.innerHTML = `<div class="kegiatan-grid">
+    ${list.map(k => kegiatanCard(k, `showOffBudgetDetail(${k.id})`)).join('')}
+  </div>`;
 }
 
 async function showOffBudgetDetail(id) {
@@ -255,12 +328,21 @@ async function showOffBudgetDetail(id) {
         </table>
       </div>
 
-      <!-- Tombol edit/hapus/konversi -->
+      <!-- Tombol edit/hapus/konversi/selesaikan -->
       ${hasPermission('kegiatan.edit') ? `
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-outline btn-sm" onclick="showEditKegiatan(_getKeg(${k.id}))">Edit</button>
           ${canManageSumber ? `<button class="btn btn-sm" style="background:#7c3aed;color:#fff" onclick="showSumberManager(${k.id})">⚙ Kelola Sumber</button>` : ''}
-          ${hasPermission('kegiatan.delete') ? `<button class="btn btn-sm" style="background:#16a34a;color:#fff" onclick="confirmConvertToOnBudget(${k.id},'${esc(k.nama_kegiatan)}')">🔄 Ubah ke On Budget</button>` : ''}
+          ${k.status !== 'selesai' ? `
+            <button class="btn btn-sm" style="background:#16a34a;color:#fff"
+              onclick="confirmSelesaikanKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">
+              ✅ Selesaikan
+            </button>` : `
+            <button class="btn btn-sm" style="background:#d97706;color:#fff"
+              onclick="confirmAktifkanKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">
+              🔄 Aktifkan Kembali
+            </button>`}
+          ${hasPermission('kegiatan.delete') ? `<button class="btn btn-sm" style="background:#0369a1;color:#fff" onclick="confirmConvertToOnBudget(${k.id},'${esc(k.nama_kegiatan)}')">🔄 Ubah ke On Budget</button>` : ''}
           ${hasPermission('kegiatan.delete') ? `<button class="btn btn-danger btn-sm" onclick="confirmDeleteKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">Hapus</button>` : ''}
         </div>
       ` : ''}
