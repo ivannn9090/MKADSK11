@@ -17,6 +17,10 @@ function _getTask(id)  { return _taskReg[id]; }
 // ---------------------------------------------------------------
 // Kegiatan Page
 // ---------------------------------------------------------------
+// Cache data selesai untuk filter tahun (on_budget)
+let _kegSelesaiAll  = [];
+let _kegSelesaiRoList = [];
+
 async function renderKegiatan() {
   const [kegRes, roRes] = await Promise.all([
     apiGet('kegiatan'),
@@ -26,8 +30,21 @@ async function renderKegiatan() {
   if (!kegRes || !kegRes.status) { showError('Gagal memuat kegiatan'); return; }
 
   // Hanya tampilkan on_budget di halaman Kegiatan
-  const rows  = (kegRes.data || []).filter(k => k.tipe !== 'off_budget');
-  const roList = (roRes?.status && roRes.data) ? roRes.data : [];
+  const allRows = (kegRes.data || []).filter(k => k.tipe !== 'off_budget');
+  const roList  = (roRes?.status && roRes.data) ? roRes.data : [];
+
+  // Pisahkan: Selesai = status 'selesai' ATAU tanggal_selesai tahun sebelumnya
+  const currentYear = new Date().getFullYear();
+  const rowsSelesai = allRows.filter(k =>
+    k.status === 'selesai' || new Date(k.tanggal_selesai).getFullYear() < currentYear
+  );
+  const rows = allRows.filter(k =>
+    k.status !== 'selesai' && new Date(k.tanggal_selesai).getFullYear() >= currentYear
+  );
+
+  // Simpan ke cache agar _filterKegSelesai() bisa diakses tanpa closure
+  _kegSelesaiAll    = rowsSelesai;
+  _kegSelesaiRoList = roList;
 
   // Build add buttons
   let addBtns = '';
@@ -44,50 +61,145 @@ async function renderKegiatan() {
     </button>`;
   }
 
-  // Group kegiatan by ro_id
-  const byRo = {};
-  const standalone = [];
-  for (const k of rows) {
-    if (k.ro_id) {
-      if (!byRo[k.ro_id]) byRo[k.ro_id] = [];
-      byRo[k.ro_id].push(k);
-    } else {
-      standalone.push(k);
+  // ── Helper: build RO-grouped grid untuk sekumpulan rows ────────
+  function _buildKegiatanGrid(list) {
+    const byRo = {};
+    const standalone = [];
+    for (const k of list) {
+      if (k.ro_id) {
+        if (!byRo[k.ro_id]) byRo[k.ro_id] = [];
+        byRo[k.ro_id].push(k);
+      } else {
+        standalone.push(k);
+      }
     }
+    let html = '';
+    for (const ro of roList) {
+      const children = byRo[ro.id] || [];
+      if (!children.length) continue;
+      const cards = children.map(k => kegiatanCard(k)).join('');
+      html += renderRoSection(ro, cards);
+    }
+    if (standalone.length > 0) {
+      html += `
+        <div class="ro-standalone-header">Kegiatan Lainnya (tanpa RO)</div>
+        <div class="kegiatan-grid">
+          ${standalone.map(k => kegiatanCard(k)).join('')}
+        </div>
+      `;
+    }
+    return html || emptyState('Belum ada kegiatan');
   }
 
-  // Build RO sections
-  let roHtml = '';
-  for (const ro of roList) {
-    const children = byRo[ro.id] || [];
-    const cards    = children.map(k => kegiatanCard(k)).join('');
-    roHtml += renderRoSection(ro, cards);
-  }
+  // ── Kumpulkan daftar tahun unik dari rowsSelesai (descending) ──
+  const tahunSelesai = [...new Set(
+    rowsSelesai.map(k => new Date(k.tanggal_selesai).getFullYear())
+  )].sort((a, b) => b - a);
+  const tahunOptions = tahunSelesai.map(y =>
+    `<option value="${y}">${y}</option>`
+  ).join('');
 
-  // Standalone section
-  let standaloneHtml = '';
-  if (standalone.length > 0) {
-    standaloneHtml = `
-      <div class="ro-standalone-header">Kegiatan Lainnya (tanpa RO)</div>
-      <div class="kegiatan-grid">
-        ${standalone.map(k => kegiatanCard(k)).join('')}
-      </div>
-    `;
-  }
-
-  const hasContent = roList.length > 0 || rows.length > 0;
+  // ── Render panel Selesai awal (semua atau tahun pertama) ───────
+  const firstYear  = tahunSelesai[0] || null;
+  const initList   = firstYear ? rowsSelesai.filter(k => new Date(k.tanggal_selesai).getFullYear() === firstYear) : [];
 
   document.getElementById('mainContent').innerHTML = `
     <div class="section-header">
-      <div class="section-title">Daftar Kegiatan (${rows.length})</div>
+      <div class="section-title">Daftar Kegiatan (${allRows.length})</div>
       <div class="d-flex gap-2 flex-wrap">${addBtns}</div>
     </div>
-    <div id="kegiatanGrid">
-      ${hasContent
-        ? roHtml + standaloneHtml
-        : emptyState('Belum ada kegiatan')}
+
+    <!-- Tab Aktif / Selesai -->
+    <div class="page-tabs" style="display:flex;gap:0;border-bottom:2px solid var(--gray-200,#e5e7eb);margin-bottom:16px">
+      <button id="kegTabAktif" class="page-tab page-tab-active" onclick="_switchKegTab('aktif')"
+        style="padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;
+               color:var(--primary,#2563eb);border-bottom:3px solid var(--primary,#2563eb);margin-bottom:-2px">
+        📋 Aktif (${rows.length})
+      </button>
+      <button id="kegTabSelesai" class="page-tab" onclick="_switchKegTab('selesai')"
+        style="padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;
+               color:var(--gray-500,#6b7280);border-bottom:3px solid transparent;margin-bottom:-2px">
+        ✅ Selesai (${rowsSelesai.length})
+      </button>
+    </div>
+
+    <div id="kegPanelAktif">
+      ${_buildKegiatanGrid(rows)}
+    </div>
+
+    <div id="kegPanelSelesai" style="display:none">
+      ${rowsSelesai.length === 0
+        ? emptyState('Belum ada kegiatan dari tahun sebelumnya')
+        : `<!-- Dropdown filter tahun -->
+           <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+             <label style="font-size:13px;font-weight:600;color:var(--gray-700,#374151);white-space:nowrap">
+               📅 Filter Tahun:
+             </label>
+             <select id="kegSelesaiYearFilter"
+               style="padding:6px 12px;border:1px solid var(--gray-300,#d1d5db);border-radius:6px;
+                      font-size:13px;background:#fff;cursor:pointer"
+               onchange="_filterKegSelesai()">
+               ${tahunOptions}
+             </select>
+             <span id="kegSelesaiCount" style="font-size:12px;color:var(--gray-500,#6b7280)">
+               ${initList.length} kegiatan
+             </span>
+           </div>
+           <div id="kegSelesaiGrid"></div>`
+      }
     </div>
   `;
+
+  // Render konten awal untuk tahun pertama
+  if (rowsSelesai.length > 0) _filterKegSelesai();
+}
+
+/** Ganti panel aktif/selesai di halaman Kegiatan */
+function _switchKegTab(tab) {
+  const isAktif = tab === 'aktif';
+  document.getElementById('kegPanelAktif').style.display  = isAktif ? '' : 'none';
+  document.getElementById('kegPanelSelesai').style.display = isAktif ? 'none' : '';
+  const activeStyle   = 'color:var(--primary,#2563eb);border-bottom:3px solid var(--primary,#2563eb);margin-bottom:-2px';
+  const inactiveStyle = 'color:var(--gray-500,#6b7280);border-bottom:3px solid transparent;margin-bottom:-2px';
+  document.getElementById('kegTabAktif').style.cssText   = `padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;${isAktif ? activeStyle : inactiveStyle}`;
+  document.getElementById('kegTabSelesai').style.cssText = `padding:8px 20px;font-size:13.5px;font-weight:600;border:none;background:none;cursor:pointer;${isAktif ? inactiveStyle : activeStyle}`;
+}
+
+/** Filter & render ulang panel Selesai berdasarkan tahun yang dipilih */
+function _filterKegSelesai() {
+  const sel  = document.getElementById('kegSelesaiYearFilter');
+  if (!sel) return;
+  const year = parseInt(sel.value, 10);
+  const list = _kegSelesaiAll.filter(k => new Date(k.tanggal_selesai).getFullYear() === year);
+
+  // Update counter
+  const countEl = document.getElementById('kegSelesaiCount');
+  if (countEl) countEl.textContent = `${list.length} kegiatan`;
+
+  // Update grid (RO-grouped)
+  const gridEl = document.getElementById('kegSelesaiGrid');
+  if (!gridEl) return;
+  if (!list.length) { gridEl.innerHTML = emptyState('Belum ada kegiatan di tahun ini'); return; }
+
+  const byRo = {};
+  const standalone = [];
+  for (const k of list) {
+    if (k.ro_id) {
+      if (!byRo[k.ro_id]) byRo[k.ro_id] = [];
+      byRo[k.ro_id].push(k);
+    } else { standalone.push(k); }
+  }
+  let html = '';
+  for (const ro of _kegSelesaiRoList) {
+    const children = byRo[ro.id] || [];
+    if (!children.length) continue;
+    html += renderRoSection(ro, children.map(k => kegiatanCard(k)).join(''));
+  }
+  if (standalone.length > 0) {
+    html += `<div class="ro-standalone-header">Kegiatan Lainnya (tanpa RO)</div>
+             <div class="kegiatan-grid">${standalone.map(k => kegiatanCard(k)).join('')}</div>`;
+  }
+  gridEl.innerHTML = html || emptyState('Belum ada kegiatan');
 }
 
 function kegiatanCard(k, onclickFn = null) {
@@ -338,10 +450,19 @@ async function showKegiatanDetail(id) {
         </table>
       </div>
 
-      <!-- Tombol edit/hapus kegiatan -->
+      <!-- Tombol edit/hapus/selesaikan kegiatan -->
       ${hasPermission('kegiatan.edit') ? `
-        <div style="display:flex;gap:10px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-outline btn-sm" onclick="showEditKegiatan(_getKeg(${k.id}))">Edit Kegiatan</button>
+          ${k.status !== 'selesai' ? `
+            <button class="btn btn-sm" style="background:#16a34a;color:#fff"
+              onclick="confirmSelesaikanKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">
+              ✅ Selesaikan
+            </button>` : `
+            <button class="btn btn-sm" style="background:#d97706;color:#fff"
+              onclick="confirmAktifkanKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">
+              🔄 Aktifkan Kembali
+            </button>`}
           ${hasPermission('kegiatan.delete') ? `<button class="btn btn-danger btn-sm" onclick="confirmDeleteKegiatan(${k.id},'${esc(k.nama_kegiatan)}')">Hapus</button>` : ''}
         </div>
       ` : ''}
@@ -920,6 +1041,28 @@ async function confirmDeleteKegiatan(id, nama) {
     if (currentPage === 'off_budget') renderOffBudget();
     else renderKegiatan();
   } else showToast(res?.message || 'Gagal menghapus', 'error');
+}
+
+async function confirmSelesaikanKegiatan(id, nama) {
+  if (!confirm(`Selesaikan kegiatan "${nama}"?\nKegiatan akan dipindahkan ke tab Selesai.`)) return;
+  const res = await apiPut(`kegiatan/${id}`, { status: 'selesai' });
+  if (res && res.status) {
+    showToast('Kegiatan dipindahkan ke Selesai', 'success');
+    closeModal();
+    if (currentPage === 'off_budget') renderOffBudget();
+    else renderKegiatan();
+  } else showToast(res?.message || 'Gagal memperbarui status', 'error');
+}
+
+async function confirmAktifkanKegiatan(id, nama) {
+  if (!confirm(`Aktifkan kembali kegiatan "${nama}"?\nKegiatan akan dipindahkan ke tab Aktif.`)) return;
+  const res = await apiPut(`kegiatan/${id}`, { status: 'berjalan' });
+  if (res && res.status) {
+    showToast('Kegiatan diaktifkan kembali', 'success');
+    closeModal();
+    if (currentPage === 'off_budget') renderOffBudget();
+    else renderKegiatan();
+  } else showToast(res?.message || 'Gagal memperbarui status', 'error');
 }
 
 // ---------------------------------------------------------------
