@@ -6,14 +6,34 @@
 // Cache progress_list untuk dipakai oleh filter dropdown
 let _dashProgressList = [];
 
-async function renderDashboard() {
-  const res = await apiGet('dashboard');
+async function renderDashboard(tahunPilihan = null) {
+  const query = tahunPilihan ? `dashboard?tahun=${tahunPilihan}` : 'dashboard';
+  const res   = await apiGet(query);
   if (!res || !res.status) { showError('Gagal memuat dashboard'); return; }
 
-  const { kegiatan, anggaran, progress_list, serapan_bulanan, ranking_tim, rpd_dashboard } = res.data;
+  const { tahun, tahun_list, kegiatan, anggaran, progress_list, serapan_bulanan, ranking_tim, rpd_dashboard } = res.data;
   _dashProgressList = progress_list || [];
 
+  // Bangun options dropdown tahun; pastikan tahun aktif ter-select
+  const tahunOptions = (tahun_list && tahun_list.length)
+    ? tahun_list.map(y => `<option value="${y}" ${y == tahun ? 'selected' : ''}>${y}</option>`).join('')
+    : `<option value="${tahun}" selected>${tahun}</option>`;
+
   document.getElementById('mainContent').innerHTML = `
+    <!-- Filter tahun -->
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <label style="font-size:13px;font-weight:600;color:var(--gray-600,#4b5563);white-space:nowrap">
+        📅 Menampilkan data tahun:
+      </label>
+      <select id="dashTahunFilter"
+        style="padding:6px 14px;border:1px solid var(--gray-300,#d1d5db);border-radius:6px;
+               font-size:13.5px;font-weight:600;background:#fff;cursor:pointer;
+               color:var(--gray-700,#374151)"
+        onchange="renderDashboard(this.value)">
+        ${tahunOptions}
+      </select>
+    </div>
+
     <!-- Stat Cards: Kegiatan -->
     <div class="stats-grid">
       <div class="stat-card blue">
