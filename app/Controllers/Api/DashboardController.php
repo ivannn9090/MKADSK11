@@ -8,9 +8,28 @@ class DashboardController extends BaseApiController
 {
     public function index(): ResponseInterface
     {
-        $db = \Config\Database::connect();
+        $db    = \Config\Database::connect();
 
-        // --- Kegiatan Summary ---
+        // Ambil tahun dari query string; fallback ke tahun berjalan
+        $tahunParam = $this->request->getGet('tahun');
+        $tahun      = ($tahunParam && ctype_digit((string)$tahunParam) && (int)$tahunParam >= 2000)
+                      ? (int)$tahunParam : (int) date('Y');
+
+        // --- Daftar tahun yang tersedia (dari kolom tanggal_mulai & tanggal_selesai) ---
+        $tahunList = array_unique(array_merge(
+            array_column($db->query("
+                SELECT DISTINCT YEAR(tanggal_mulai) AS y FROM kegiatan
+                WHERE tanggal_mulai IS NOT NULL
+            ")->getResultArray(), 'y'),
+            array_column($db->query("
+                SELECT DISTINCT YEAR(tanggal_selesai) AS y FROM kegiatan
+                WHERE tanggal_selesai IS NOT NULL
+            ")->getResultArray(), 'y')
+        ));
+        rsort($tahunList);
+        $tahunList = array_values(array_filter($tahunList, fn($y) => $y >= 2000));
+
+        // --- Kegiatan Summary (filter tahun) ---
         $kegiatanStats = $db->query("
             SELECT COUNT(*) AS total,
                    SUM(status='berjalan')  AS berjalan,
@@ -18,9 +37,10 @@ class DashboardController extends BaseApiController
                    SUM(status='terlambat') AS terlambat,
                    SUM(status='draft')     AS draft
             FROM kegiatan
+            WHERE YEAR(tanggal_mulai) = {$tahun} OR YEAR(tanggal_selesai) = {$tahun}
         ")->getFirstRow('array');
 
-        // --- Anggaran Summary ---
+        // --- Anggaran Summary (tahun berjalan) ---
         $anggaranStats = $db->query("
             SELECT COALESCE(SUM(k.pagu_anggaran), 0) AS total_pagu,
                    COALESCE(SUM(r.total_realisasi), 0) AS total_realisasi
@@ -29,13 +49,14 @@ class DashboardController extends BaseApiController
                 SELECT kegiatan_id, SUM(nominal) AS total_realisasi
                 FROM realisasi_anggaran GROUP BY kegiatan_id
             ) r ON r.kegiatan_id = k.id
+            WHERE YEAR(k.tanggal_mulai) = {$tahun} OR YEAR(k.tanggal_selesai) = {$tahun}
         ")->getFirstRow('array');
 
         $anggaranStats['sisa_anggaran']      = $anggaranStats['total_pagu'] - $anggaranStats['total_realisasi'];
         $anggaranStats['persentase_serapan'] = $anggaranStats['total_pagu'] > 0
             ? round(($anggaranStats['total_realisasi'] / $anggaranStats['total_pagu']) * 100, 2) : 0;
 
-        // --- Progress Per Kegiatan ---
+        // --- Progress Per Kegiatan (tahun berjalan) ---
         $progressList = $db->query("
             SELECT k.id, k.nama_kegiatan, k.status, k.tanggal_selesai,
                    k.pagu_anggaran, k.tipe, t.nama_tim, u.nama AS ketua_tim_nama,
@@ -52,6 +73,7 @@ class DashboardController extends BaseApiController
                 FROM realisasi_anggaran
                 GROUP BY kegiatan_id
             ) r ON r.kegiatan_id = k.id
+            WHERE YEAR(k.tanggal_mulai) = {$tahun} OR YEAR(k.tanggal_selesai) = {$tahun}
             GROUP BY k.id, k.nama_kegiatan, k.status, k.tanggal_selesai,
                      k.pagu_anggaran, k.tipe, t.nama_tim, u.nama
             ORDER BY k.tanggal_selesai ASC
@@ -81,7 +103,7 @@ class DashboardController extends BaseApiController
             ORDER BY bulan ASC
         ")->getResultArray();
 
-        // --- Ranking Tim ---
+        // --- Ranking Tim (tahun berjalan) ---
         $rankingTim = $db->query("
             SELECT t.nama_tim,
                    COUNT(DISTINCT k.id) AS total_kegiatan,
@@ -92,6 +114,7 @@ class DashboardController extends BaseApiController
                    ), 2) AS avg_progress
             FROM teams t
             LEFT JOIN kegiatan k ON k.team_id = t.id
+                AND (YEAR(k.tanggal_mulai) = {$tahun} OR YEAR(k.tanggal_selesai) = {$tahun})
             LEFT JOIN (SELECT kegiatan_id, COUNT(*) AS total FROM tasks WHERE parent_task_id IS NULL GROUP BY kegiatan_id) tk_total ON tk_total.kegiatan_id = k.id
             LEFT JOIN (SELECT kegiatan_id, SUM(status='selesai') AS selesai, SUM(status='sedang_berjalan') AS berjalan FROM tasks WHERE parent_task_id IS NULL GROUP BY kegiatan_id) tk_done ON tk_done.kegiatan_id = k.id
             GROUP BY t.id
@@ -99,7 +122,6 @@ class DashboardController extends BaseApiController
         ")->getResultArray();
 
         // --- RPD Dashboard Tables (tahun berjalan) ---
-        $tahun = (int) date('Y');
         // Cek apakah ada kegiatan di tahun berjalan
         $hasKegiatan = $db->query("
             SELECT COUNT(*) AS c FROM kegiatan
@@ -115,6 +137,8 @@ class DashboardController extends BaseApiController
         }
 
         return $this->success([
+            'tahun'           => $tahun,
+            'tahun_list'      => $tahunList,
             'kegiatan'        => $kegiatanStats,
             'anggaran'        => $anggaranStats,
             'progress_list'   => $progressList,
