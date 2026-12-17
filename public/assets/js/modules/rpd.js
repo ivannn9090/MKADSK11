@@ -8,22 +8,48 @@ const BULAN_LABEL = ['Januari','Februari','Maret','April','Mei','Juni',
                      'Juli','Agustus','September','Oktober','November','Desember'];
 const BULAN_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
 
-async function renderRpd() {
-  const tahun = new Date().getFullYear();
-  const [res, kegRes] = await Promise.all([
-    apiGet(`rpd?tahun=${tahun}`),
-    apiGet('kegiatan'),
-  ]);
-  const rows    = res?.data || [];
-  const kegList = kegRes?.data || [];
+// State tahun aktif RPD
+let _rpdTahun = null;
+
+async function renderRpd(tahunPilihan = null) {
+  if (tahunPilihan !== null) _rpdTahun = String(tahunPilihan);
+
+  const queryTahun = _rpdTahun ? `rpd?tahun=${_rpdTahun}` : 'rpd';
+  const res = await apiGet(queryTahun);
+
+  const { tahun, tahun_list, rows, kegiatan_list } = res?.data || {};
+  const tahunAktif = tahun || new Date().getFullYear();
+  _rpdTahun        = String(tahunAktif);
+
+  const kegList = kegiatan_list || [];
   const canEdit = hasPermission('rpd.edit');
+
+  // Update label sidebar RPD dengan tahun aktif
+  const sidebarLabel = document.querySelector('[data-page="rpd"] .rpd-tahun-badge');
+  if (sidebarLabel) sidebarLabel.textContent = tahunAktif;
+
+  // Bangun options dropdown tahun
+  const tahunOpts = (tahun_list && tahun_list.length)
+    ? tahun_list.map(y => `<option value="${y}" ${y == tahunAktif ? 'selected' : ''}>${y}</option>`).join('')
+    : `<option value="${tahunAktif}" selected>${tahunAktif}</option>`;
 
   const thBulan = BULAN_SHORT.map(b => `<th>${b}</th>`).join('');
 
   document.getElementById('mainContent').innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <label style="font-size:13px;font-weight:600;color:var(--gray-600,#4b5563);white-space:nowrap">📅 Tahun Anggaran:</label>
+      <select id="rpdTahunFilter"
+        style="padding:6px 14px;border:1px solid var(--gray-300,#d1d5db);border-radius:6px;
+               font-size:13.5px;font-weight:600;background:#fff;cursor:pointer;color:var(--gray-700,#374151)"
+        onchange="renderRpd(this.value)">
+        ${tahunOpts}
+      </select>
+    </div>
     <div class="section-header">
-      <div class="section-title">Rencana Penarikan Dana (RPD) — ${tahun}</div>
-      ${canEdit ? `<button class="btn btn-primary" onclick="showRpdForm(${tahun})">✏️ Input / Edit RPD</button>` : ''}
+      <div class="section-title">Rencana Penarikan Dana (RPD)
+        <span style="font-size:13px;font-weight:400;color:#64748b">— ${tahunAktif}</span>
+      </div>
+      ${canEdit ? `<button class="btn btn-primary" onclick="showRpdForm(${tahunAktif})">✏️ Input / Edit RPD</button>` : ''}
     </div>
     <div class="rpd-table-wrap">
       <div style="overflow-x:auto">
@@ -41,20 +67,23 @@ async function renderRpd() {
           </tr>
         </thead>
         <tbody>
-          ${kegList.map(k => {
-            const r = rows.find(x => x.kegiatan_id == k.id) || {};
-            const pads = ['01','02','03','04','05','06','07','08','09','10','11','12'];
-            const total = pads.reduce((s,p) => s + (parseFloat(r['bln_'+p])||0), 0);
-            return `
-              <tr>
-                <td style="font-weight:600">${esc(k.nama_kegiatan)}</td>
-                <td class="rpd-num">${rupiahSingkat(r.pagu_anggaran || k.pagu_anggaran || 0)}</td>
-                ${pads.map(p => `<td class="rpd-num">${rupiahSingkat(r['bln_'+p]||0)}</td>`).join('')}
-                <td class="rpd-num rpd-total-col">${rupiahSingkat(total)}</td>
-                ${canEdit ? `<td><button class="btn-icon" title="Edit RPD" onclick="showRpdForm(${tahun}, ${k.id}, ${JSON.stringify(r).replace(/"/g,'&quot;')})">✏️</button></td>` : ''}
-              </tr>
-            `;
-          }).join('')}
+          ${kegList.length === 0
+            ? `<tr><td colspan="${canEdit ? 16 : 15}" style="text-align:center;padding:24px;color:#94a3b8">Belum ada kegiatan</td></tr>`
+            : kegList.map(k => {
+              const r    = (rows || []).find(x => x.kegiatan_id == k.id) || {};
+              const pads = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+              const total = pads.reduce((s,p) => s + (parseFloat(r['bln_'+p])||0), 0);
+              return `
+                <tr>
+                  <td style="font-weight:600">${esc(k.nama_kegiatan)}</td>
+                  <td class="rpd-num">${rupiahSingkat(r.pagu_anggaran || k.pagu_anggaran || 0)}</td>
+                  ${pads.map(p => `<td class="rpd-num">${rupiahSingkat(r['bln_'+p]||0)}</td>`).join('')}
+                  <td class="rpd-num rpd-total-col">${rupiahSingkat(total)}</td>
+                  ${canEdit ? `<td><button class="btn-icon" title="Edit RPD" onclick="showRpdForm(${tahunAktif}, ${k.id}, ${JSON.stringify(r).replace(/"/g,'&quot;')})">✏️</button></td>` : ''}
+                </tr>
+              `;
+            }).join('')
+          }
         </tbody>
       </table>
       </div>
@@ -63,8 +92,9 @@ async function renderRpd() {
 }
 
 async function showRpdForm(tahun, kegiatanId = null, existing = null) {
-  const kegRes  = await apiGet('kegiatan');
-  const kegList = kegRes?.data || [];
+  // Ambil kegiatan yang aktif di tahun ini (sudah difilter dari response RPD)
+  const res     = await apiGet(`rpd?tahun=${tahun}`);
+  const kegList = res?.data?.kegiatan_list || [];
   const kegOpts = kegList.map(k =>
     `<option value="${k.id}" ${kegiatanId == k.id ? 'selected' : ''}>${esc(k.nama_kegiatan)}</option>`
   ).join('');
@@ -101,7 +131,7 @@ async function showRpdForm(tahun, kegiatanId = null, existing = null) {
   ]);
 }
 
-async function saveRpd(tahun) {
+async function saveRpd(tahun = _rpdTahun) {
   const pads = ['01','02','03','04','05','06','07','08','09','10','11','12'];
   const data = {
     tahun_anggaran: tahun,
