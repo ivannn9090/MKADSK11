@@ -23,8 +23,10 @@ class RpdController extends BaseApiController
     // ----------------------------------------------------------------
     public function index(): ResponseInterface
     {
-        $tahun = (int) ($this->request->getGet('tahun') ?? date('Y'));
-        $db    = \Config\Database::connect();
+        $tahunParam = $this->request->getGet('tahun');
+        $tahun      = ($tahunParam && ctype_digit((string)$tahunParam) && (int)$tahunParam >= 2000)
+                      ? (int)$tahunParam : (int) date('Y');
+        $db         = \Config\Database::connect();
 
         $rows = $db->query("
             SELECT rpd.*, k.nama_kegiatan, k.pagu_anggaran AS kegiatan_pagu, k.status AS kegiatan_status
@@ -41,7 +43,47 @@ class RpdController extends BaseApiController
             }
         }
 
-        return $this->success($rows);
+        // Daftar kegiatan yang periodenya MENCAKUP tahun ini:
+        // tanggal_mulai <= akhir tahun DAN tanggal_selesai >= awal tahun
+        $kegiatanList = $db->query("
+            SELECT id, nama_kegiatan, pagu_anggaran, status
+            FROM kegiatan
+            WHERE tanggal_mulai  <= '{$tahun}-12-31'
+              AND tanggal_selesai >= '{$tahun}-01-01'
+            ORDER BY nama_kegiatan ASC
+        ")->getResultArray();
+
+        // Daftar tahun yang tersedia (dari kolom tahun_anggaran di tabel RPD
+        // + tahun aktif dari tabel kegiatan, agar tahun baru selalu muncul)
+        $tahunFromRpd = array_column($db->query("
+            SELECT DISTINCT tahun_anggaran AS y
+            FROM rencana_penarikan_dana
+            WHERE tahun_anggaran >= 2000
+            ORDER BY y DESC
+        ")->getResultArray(), 'y');
+
+        $tahunFromKeg = array_unique(array_merge(
+            array_column($db->query("SELECT DISTINCT YEAR(tanggal_mulai) AS y FROM kegiatan WHERE tanggal_mulai IS NOT NULL AND YEAR(tanggal_mulai) >= 2000")->getResultArray(), 'y'),
+            array_column($db->query("SELECT DISTINCT YEAR(tanggal_selesai) AS y FROM kegiatan WHERE tanggal_selesai IS NOT NULL AND YEAR(tanggal_selesai) >= 2000")->getResultArray(), 'y')
+        ));
+
+        $tahunList = array_values(array_unique(array_merge(
+            array_map('intval', $tahunFromRpd),
+            array_map('intval', $tahunFromKeg)
+        )));
+        rsort($tahunList);
+
+        // Pastikan tahun berjalan selalu masuk
+        if (!in_array((int) date('Y'), $tahunList)) {
+            array_unshift($tahunList, (int) date('Y'));
+        }
+
+        return $this->success([
+            'tahun'         => $tahun,
+            'tahun_list'    => $tahunList,
+            'rows'          => $rows,
+            'kegiatan_list' => $kegiatanList,
+        ]);
     }
 
     // ----------------------------------------------------------------
