@@ -3,7 +3,13 @@
    ============================================================ */
 'use strict';
 
+// State aktif: tab & tahun yang sedang dipilih
+let _laporanTab   = 'progress';
+let _laporanTahun = null;
+
 async function renderLaporan() {
+  _laporanTab   = 'progress';
+  _laporanTahun = null;
   document.getElementById('mainContent').innerHTML = `
     <div style="display:flex;gap:10px;margin-bottom:20px">
       <button class="btn btn-primary" id="btnLaporanProgress" onclick="loadLaporanProgress()">📊 Progress</button>
@@ -14,19 +20,47 @@ async function renderLaporan() {
   loadLaporanProgress();
 }
 
-async function loadLaporanProgress() {
+/** Render dropdown filter tahun; on-change memanggil ulang tab yang aktif */
+function _laporanTahunFilter(tahun, tahunList) {
+  const opts = (tahunList && tahunList.length)
+    ? tahunList.map(y => `<option value="${y}" ${y == tahun ? 'selected' : ''}>${y}</option>`).join('')
+    : `<option value="${tahun}" selected>${tahun}</option>`;
+  return `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+      <label style="font-size:13px;font-weight:600;color:var(--gray-600,#4b5563);white-space:nowrap">📅 Tahun:</label>
+      <select id="laporanTahunFilter"
+        style="padding:5px 12px;border:1px solid var(--gray-300,#d1d5db);border-radius:6px;
+               font-size:13.5px;font-weight:600;background:#fff;cursor:pointer;color:var(--gray-700,#374151)"
+        onchange="_laporanChangeTahun(this.value)">
+        ${opts}
+      </select>
+    </div>`;
+}
+
+function _laporanChangeTahun(tahun) {
+  _laporanTahun = tahun;
+  if (_laporanTab === 'progress') loadLaporanProgress(tahun);
+  else loadLaporanAnggaran(tahun);
+}
+
+async function loadLaporanProgress(tahun = null) {
+  _laporanTab = 'progress';
+  if (tahun !== null) _laporanTahun = tahun;
   document.getElementById('btnLaporanProgress').className = 'btn btn-primary';
   document.getElementById('btnLaporanAnggaran').className = 'btn btn-outline';
   document.getElementById('laporanContent').innerHTML = '<div class="loading-page"><div class="spinner-lg"></div></div>';
 
-  const res = await apiGet('laporan/progress');
+  const query = _laporanTahun ? `laporan/progress?tahun=${_laporanTahun}` : 'laporan/progress';
+  const res = await apiGet(query);
   if (!res || !res.status) { showError('Gagal memuat laporan'); return; }
-  const rows = res.data.rows;
+  const { tahun: tahunAktif, tahun_list, rows } = res.data;
+  _laporanTahun = tahunAktif;
 
   document.getElementById('laporanContent').innerHTML = `
+    ${_laporanTahunFilter(tahunAktif, tahun_list)}
     <div class="section-header">
-      <div class="section-title">Laporan Progress Kegiatan</div>
-      <button class="btn btn-outline btn-sm" onclick="exportTableToCSV('tblProgress','laporan_progress')">⬇️ Export CSV</button>
+      <div class="section-title">Laporan Progress Kegiatan <span style="font-size:13px;font-weight:400;color:#64748b">Tahun ${tahunAktif}</span></div>
+      <button class="btn btn-outline btn-sm" onclick="exportTableToCSV('tblProgress','laporan_progress_${tahunAktif}')">⬇️ Export CSV</button>
     </div>
     <div class="table-wrap">
       <table id="tblProgress">
@@ -59,19 +93,24 @@ async function loadLaporanProgress() {
   `;
 }
 
-async function loadLaporanAnggaran() {
+async function loadLaporanAnggaran(tahun = null) {
+  _laporanTab = 'anggaran';
+  if (tahun !== null) _laporanTahun = tahun;
   document.getElementById('btnLaporanProgress').className = 'btn btn-outline';
   document.getElementById('btnLaporanAnggaran').className = 'btn btn-primary';
   document.getElementById('laporanContent').innerHTML = '<div class="loading-page"><div class="spinner-lg"></div></div>';
 
-  const res = await apiGet('laporan/anggaran');
+  const query = _laporanTahun ? `laporan/anggaran?tahun=${_laporanTahun}` : 'laporan/anggaran';
+  const res = await apiGet(query);
   if (!res || !res.status) { showError('Gagal memuat laporan'); return; }
-  const { rows, totals } = res.data;
+  const { tahun: tahunAktif, tahun_list, rows, totals } = res.data;
+  _laporanTahun = tahunAktif;
 
   document.getElementById('laporanContent').innerHTML = `
+    ${_laporanTahunFilter(tahunAktif, tahun_list)}
     <div class="section-header">
-      <div class="section-title">Laporan Anggaran Kegiatan</div>
-      <button class="btn btn-outline btn-sm" onclick="exportTableToCSV('tblAnggaran','laporan_anggaran')">⬇️ Export CSV</button>
+      <div class="section-title">Laporan Anggaran Kegiatan <span style="font-size:13px;font-weight:400;color:#64748b">Tahun ${tahunAktif}</span></div>
+      <button class="btn btn-outline btn-sm" onclick="exportTableToCSV('tblAnggaran','laporan_anggaran_${tahunAktif}')">⬇️ Export CSV</button>
     </div>
     <div class="stats-grid" style="margin-bottom:16px">
       <div class="stat-card blue"><div class="stat-label">Total Pagu</div><div class="stat-value" style="font-size:18px">${rupiah(totals.total_pagu)}</div></div>
